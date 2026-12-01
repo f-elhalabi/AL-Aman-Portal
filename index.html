@@ -1076,29 +1076,29 @@ function modelFromState(){
 function modelFromServer(o){
   var s=o.summary,d=o.data||{};
   return {fv:d.fv===2?2:1,info:{teacher:s.teacher,coord:s.coord,subject:s.subject,grade:s.section,date:s.date,period:s.period,topic:s.topic},scores:d.scores||{},
-    strengths:d.strengths||[],dev:d.dev||[],recs:d.recs||[],notes:d.notes||'',follow:!!d.follow};
+    strengths:d.strengths||[],dev:d.dev||[],recs:d.recs||[],notes:d.notes||'',follow:!!d.follow,noScore:!!o.masked};
 }
 function buildSheet(m){var prev=CURFV;useForm(m&&m.fv===2?2:1);try{return buildSheetCore(m);}finally{useForm(prev);}}
 function buildSheetCore(m){
-  var r=calcScores(m.scores),L=level(r.pct),i=m.info,hex=L?L.hex:'#9aa4bd';
+  var ns=!!m.noScore,r=ns?{pct:null,n:0,dom:{}}:calcScores(m.scores),L=ns?null:level(r.pct),i=m.info,hex=L?L.hex:'#9aa4bd';
   var el=document.createElement('div');el.className='sheet';
   function meta(lbl,val,cls){return '<div'+(cls?' class="'+cls+'"':'')+'><span>'+lbl+'</span><b>'+(val?esc(val):'—')+'</b></div>';}
   var h='<div class="sh-head"><img src="'+LOGO+'" alt=""><div class="sh-title"><h1>تقرير المشاهدة الصفية</h1><p>العام الدراسي '+schoolYear(i.date)+'</p></div></div>'+
    '<div class="sh-meta">'+meta('المعلم(ة)',i.teacher,'w2')+meta('المادة',i.subject)+meta('الشعبة',i.grade)+meta('تاريخ المشاهدة',fmtDate(i.date))+meta('الحصة',i.period)+meta('المنسق(ة)',i.coord,'w2')+meta('عنوان الدرس',i.topic,'w4')+'</div>';
-  h+='<div class="sh-score"><div class="sh-ring">'+ringSVG(r.pct,hex)+'<div class="rv" style="color:'+hex+'">'+(r.pct==null?'—':r.pct)+'<small>من 100</small></div></div>'+
+  if(!ns)h+='<div class="sh-score"><div class="sh-ring">'+ringSVG(r.pct,hex)+'<div class="rv" style="color:'+hex+'">'+(r.pct==null?'—':r.pct)+'<small>من 100</small></div></div>'+
    '<div class="sh-verdict"><h2 style="color:'+hex+'">'+(L?L.label:'لم يكتمل التقييم')+'</h2><p>'+(L?esc(L.desc):'')+'</p><div class="meta">البنود المقيَّمة: '+r.n+' من '+TOTAL+(r.n<PARTIAL_MIN&&r.n>0?'<span class="tag">تقييم جزئي</span>':'')+'</div></div></div>';
-  h+='<div class="sh-sec"><h3>أداء المحاور</h3>';
+  if(!ns)h+='<div class="sh-sec"><h3>أداء المحاور</h3>';
   var best=null,worst=null;
-  DOMAINS.forEach(function(d){var x=r.dom[d.id],l=level(x.pct);
+  if(!ns)DOMAINS.forEach(function(d){var x=r.dom[d.id],l=level(x.pct);
     if(x.pct!=null&&x.answered>=2){if(!best||x.pct>best.p)best={p:x.pct,t:d.title};if(!worst||x.pct<worst.p)worst={p:x.pct,t:d.title};}
     h+='<div class="sh-dom"><div class="nm">'+esc(d.title)+'</div><div class="sh-bar"><i style="width:'+(x.pct||0)+'%;background:'+(l?l.hex:'#9aa4bd')+'"></i></div><div class="pc" style="color:'+(l?l.hex:'#9aa4bd')+'">'+(x.pct==null?'—':x.pct)+'</div></div>';});
-  if(best&&worst&&best.t!==worst.t)h+='<div class="sh-empty" style="margin-top:6px">أقوى المحاور: <b>'+esc(best.t)+'</b> — أكثرها حاجة للدعم: <b>'+esc(worst.t)+'</b></div>';
-  h+='</div>';
+  if(!ns&&best&&worst&&best.t!==worst.t)h+='<div class="sh-empty" style="margin-top:6px">أقوى المحاور: <b>'+esc(best.t)+'</b> — أكثرها حاجة للدعم: <b>'+esc(worst.t)+'</b></div>';
+  if(!ns)h+='</div>';
   var top=[],low=[];
   DOMAINS.forEach(function(d){d.items.forEach(function(it){var v=m.scores[it.id];if(v===4)top.push(it);else if(v===1||v===2)low.push({it:it,v:v});});});
   low.sort(function(a,b){return a.v-b.v;});
   h+='<div class="sh-sec sh-cols"><div><h3>أبرز بنود التميّز</h3>'+(top.length?'<ul class="sh-list good">'+top.slice(0,5).map(function(it){return '<li>'+esc(it.t)+'</li>';}).join('')+'</ul>':'<div class="sh-empty">—</div>')+'</div>'+
-   '<div><h3>بنود تحتاج اهتماماً</h3>'+(low.length?'<ul class="sh-list warn">'+low.slice(0,5).map(function(o){return '<li>'+esc(o.it.t)+'<span class="sc">('+o.v+')</span></li>';}).join('')+'</ul>':'<div class="sh-empty">—</div>')+'</div></div>';
+   '<div><h3>بنود تحتاج اهتماماً</h3>'+(low.length?'<ul class="sh-list warn">'+low.slice(0,5).map(function(o){return '<li>'+esc(o.it.t)+(ns?'':'<span class="sc">('+o.v+')</span>')+'</li>';}).join('')+'</ul>':'<div class="sh-empty">—</div>')+'</div></div>';
   function lst(a,cls){return a&&a.length?'<ul class="sh-list '+cls+'">'+a.map(function(t){return '<li>'+esc(t)+'</li>';}).join('')+'</ul>':'';}
   var sS=lst(m.strengths,'good'),sD=lst(m.dev,'warn');
   if(sS)h+='<div class="sh-sec"><h3>نقاط القوة</h3>'+sS+'</div>';
@@ -1117,7 +1117,7 @@ var CURMODEL=null;
 function showReportView(model,backLabel,backFn,opt){
   VIEWSEQ++;
   CURMODEL=model;
-  $('#view').innerHTML='<div class="rep-bar"><button class="btn" id="repBack" type="button">'+esc(backLabel)+'</button><button class="btn primary" id="repPrint" type="button">طباعة</button>'+(opt&&opt.pdf?'<button class="btn" type="button" data-pdf="'+esc(opt.id)+'">تنزيل PDF</button>':'')+'</div><div class="pv-wrap" id="pvWrap"><div class="pv-inner" id="pvInner"></div></div>';
+  $('#view').innerHTML='<div class="rep-bar"><button class="btn" id="repBack" type="button">'+esc(backLabel)+'</button><button class="btn primary" id="repPrint" type="button">طباعة</button>'+((opt&&opt.pdf)||model.noScore?'<button class="btn" type="button" data-pdf="'+esc(opt.id)+'">تنزيل PDF</button>':'')+'</div><div class="pv-wrap" id="pvWrap"><div class="pv-inner" id="pvInner"></div></div>';
   $('#pvInner').appendChild(buildSheet(model));fitPreview();window.scrollTo(0,0);
   $('#repBack').onclick=backFn;$('#repPrint').onclick=function(){onPrint(CURMODEL);};
 }
@@ -1237,7 +1237,7 @@ function showMy(){
     var b=h;
     if(!items.length)b+='<div class="empty"><b>لا توجد تقارير بعد</b>يصلك هنا تقرير كل مشاهدة (مع نسخة PDF) تلقائياً بعد أن يصدّرها المنسق.</div>';
     b+='<div class="reclist">';
-    items.forEach(function(s){b+='<div class="rec" data-open="'+esc(s.id)+'"><div><div class="rec-t">'+esc(s.subject)+' – '+esc(s.section)+'</div><div class="rec-s"><span>التاريخ: '+fmtDate(s.date)+'</span><span>المنسق(ة): '+esc(s.coord)+'</span></div></div><div class="rec-score" style="color:'+lvVar(s.level)+'">'+(s.pct==null?'—':s.pct)+'<small>'+esc(s.level)+'</small></div><div class="rec-btns"><button class="btn primary sm" type="button" data-act="open">عرض التقرير</button>'+(s.pdf?'<button class="btn sm" type="button" data-pdf="'+esc(s.id)+'">تنزيل PDF</button>':'')+'</div></div>';});
+    items.forEach(function(s){b+='<div class="rec" data-open="'+esc(s.id)+'"><div><div class="rec-t">'+esc(s.subject)+' – '+esc(s.section)+'</div><div class="rec-s"><span>التاريخ: '+fmtDate(s.date)+'</span><span>المنسق(ة): '+esc(s.coord)+'</span></div></div><div class="rec-btns"><button class="btn primary sm" type="button" data-act="open">عرض التقرير</button>'+(true?'<button class="btn sm" type="button" data-pdf="'+esc(s.id)+'">تنزيل PDF</button>':'')+'</div></div>';});
     $('#view').innerHTML=b+'</div></div>';
   },function(e){$('#view').innerHTML=errPanel(e,false);});
 }
@@ -1561,7 +1561,14 @@ function archivePdf(){
     var m2=$('#pdfMake');if(m2)m2.disabled=false;
   });
 }
+function teacherPdf(id,btn){
+  var old=btn?btn.textContent:'';if(btn){btn.disabled=true;btn.textContent='جارٍ التحضير…';}
+  Promise.all([ensurePdfLibs(),api('getObs',{id:id})]).then(function(r){var m=modelFromServer(r[1].obs);return buildPdfB64(m).then(function(b64){saveBlob('تقرير_المشاهدة_الصفية_'+(m.info.date||'')+'.pdf','application/pdf',b64,true);});})
+  .catch(function(e){toast(e&&e.code==='load'?'تعذّر تحميل مكوّن إنشاء الملف. تحقق من الاتصال.':errText(e));})
+  .then(function(){if(btn){btn.disabled=false;btn.textContent=old;}});
+}
 function downloadObsPdf(id,btn){
+  if(CUR==='my'){teacherPdf(id,btn);return;}
   var old=btn?btn.textContent:'';if(btn){btn.disabled=true;btn.textContent='جارٍ التحضير…';}
   api('getObsPdf',{id:id}).then(function(r){saveBlob(r.name,r.mime,r.data,true);}).catch(function(e){toast(e.code==='not_found'?'لا توجد نسخة PDF لهذا السجل بعد.':errText(e));})
   .then(function(){if(btn){btn.disabled=false;btn.textContent=old;}});
