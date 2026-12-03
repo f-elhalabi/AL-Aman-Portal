@@ -712,7 +712,7 @@ function cfetch(action,extra){
   var t0=Date.now(),pr=api(action,extra).then(function(r){CACHE[k]={t:Date.now(),d:r};delete INFLIGHT[k];dbg(action,Date.now()-t0);return r;},function(e){delete INFLIGHT[k];throw e;});
   INFLIGHT[k]=pr;return pr;
 }
-function invalidate(){Object.keys(CACHE).forEach(function(k){if(/^(listObs|myTasks|teamSubmissions|adminSubmissions|adminData|listAssignments|adminForms|listRequirements)/.test(k))delete CACHE[k];});}
+function invalidate(){Object.keys(CACHE).forEach(function(k){if(/^(listObs|myTasks|teamSubmissions|teamObs|adminSubmissions|adminData|listAssignments|adminForms|listRequirements)/.test(k))delete CACHE[k];});}
 function swr(action,extra,onData,onErr){
   var seq=VIEWSEQ,k=ckey(action,extra),c=CACHE[k],old=c?JSON.stringify(c.d):null;
   if(c)onData(c.d,true);
@@ -791,7 +791,7 @@ var ROLE_AR={teacher:'معلم(ة)',coordinator:'منسق(ة)',admin:'إدارة
 var CUR='';
 function tabsFor(){
   var t=[];
-  if(has('coordinator')){t.push(['obs','مشاهدة صفية']);t.push(['hist','سجل مشاهداتي']);t.push(['team','تسليمات معلميّ']);t.push(['min','مطلوباتي كمنسق']);}
+  if(has('coordinator')){t.push(['obs','مشاهدة صفية']);t.push(['hist','سجل مشاهداتي']);t.push(['team','تسليمات معلميّ']);t.push(['follow','المتابعة التربوية والأكاديمية']);t.push(['min','مطلوباتي كمنسق']);}
   if(has('teacher')){t.push(['tasks','المطلوب مني']);t.push(['my','تقارير مشاهداتي']);}
   if(has('admin')){t.push(['dash','لوحة المتابعة']);t.push(['subs','المتابعة الإدارية والأكاديمية']);}
   return t;
@@ -810,13 +810,13 @@ function start(){
   setTimeout(prefetch,600);
 }
 function go(v){
-  VIEWSEQ++;
+  VIEWSEQ++;TEAMVIEW=false;
   if(FMACTIVE){fmFlush();FMACTIVE=false;FM=null;}
   if(CUR==='obs'&&v!=='obs')flushNow();
   CUR=v;
   $$('#ptabs .tab').forEach(function(b){var on=b.dataset.pt===v;b.classList.toggle('on',on);if(on)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});
   window.scrollTo(0,0);
-  if(v==='obs')showObs();else if(v==='hist')showHist();else if(v==='dash')showDash();else if(v==='subs')showHub();else if(v==='team')showSubs('coord');else if(v==='tasks'||v==='min')showTasks(v);else showMy();
+  if(v==='obs')showObs();else if(v==='hist')showHist();else if(v==='dash')showDash();else if(v==='subs')showHub();else if(v==='team')showSubs('coord');else if(v==='follow')showFollow();else if(v==='tasks'||v==='min')showTasks(v);else showMy();
 }
 
 /* ───────── القوائم للمنسق ───────── */
@@ -1436,7 +1436,7 @@ function remindAll(rid,btn){
 var HUB='subs',resF={req:'',grade:'',stream:'',subj:''},teF={coord:'',noobs:false};
 var HUB_TABS=[['subs','حالة التسليم'],['results','نتائج الطلاب'],['teachers','تقييم المعلمين'],['forms','الاجتماعات والمتابعة'],['reqs','مواعيد التسليم'],['demo','حساب تدريبي']];
 function showHub(sec){
-  if(sec)HUB=sec;SUBMODE='admin';
+  if(sec)HUB=sec;SUBMODE='admin';TEAMVIEW=false;
   var seq=++VIEWSEQ,c1=CACHE['adminSubmissions'],c2=CACHE['adminData'],c3=CACHE['adminForms'],c4=CACHE['listRequirements'];
   if(c1&&c2&&c3&&c4){SUBS=c1.d;DASH=c2.d;FORMS=c3.d;REQS=c4.d.items;renderHub();}else $('#view').innerHTML=SKEL;
   Promise.all([cfetch('adminSubmissions'),cfetch('adminData'),cfetch('adminForms'),cfetch('listRequirements')]).then(function(r){
@@ -1445,11 +1445,41 @@ function showHub(sec){
     SUBS=r[0];DASH=r[1];FORMS=r[2];REQS=r[3].items;var sy=window.scrollY;renderHub();window.scrollTo(0,sy);
   }).catch(function(e){if(!(c1&&c2&&c3&&c4)&&seq===VIEWSEQ)$('#view').innerHTML=errPanel(e).replace('id="retryBtn"','id="subsRefresh"');});
 }
+var TEAMVIEW=false,TOBS=null,TDF={subj:''};
+function showFollow(){
+  TEAMVIEW=true;SUBMODE='coord';HUB=(HUB==='obs')?'obs':'results';var seq=++VIEWSEQ;
+  var c1=CACHE['teamSubmissions'],c2=CACHE['teamObs'];
+  if(c1&&c2){SUBS=c1.d;TOBS=c2.d;renderHub();}else $('#view').innerHTML=SKEL;
+  Promise.all([cfetch('teamSubmissions'),cfetch('teamObs')]).then(function(r){
+    if(seq!==VIEWSEQ)return;
+    if(c1&&c2&&JSON.stringify(r[0])===JSON.stringify(c1.d)&&JSON.stringify(r[1])===JSON.stringify(c2.d))return;
+    SUBS=r[0];TOBS=r[1];var sy=window.scrollY;renderHub();window.scrollTo(0,sy);
+  }).catch(function(e){if(!(c1&&c2)&&seq===VIEWSEQ)$('#view').innerHTML=errPanel(e).replace('id="retryBtn"','id="subsRefresh"');});
+}
+function renderTeamObs(){
+  var d=TOBS,t=d.totals,cov=t.teachers?Math.round(t.observedTeachers/t.teachers*100):0,L=lvOf(t.avgPct);
+  var h=hubHead()+'<div class="kpis"><div class="kpi"><div class="v">'+t.observations+'</div><div class="l">مشاهدة مُصدَّرة</div></div>'+
+   '<div class="kpi"><div class="v">'+cov+'%</div><div class="l">تغطية معلميّ</div><div class="s" style="color:var(--muted)">'+t.observedTeachers+' من '+t.teachers+'</div></div>'+
+   '<div class="kpi"><div class="v" style="color:'+lvVar(L)+'">'+(t.avgPct==null?'—':t.avgPct)+'</div><div class="l">متوسط المجموع</div><div class="s" style="color:'+lvVar(L)+'">'+esc(L)+'</div></div>'+
+   '<div class="kpi"><div class="v">'+d.followUp.length+'</div><div class="l">تحتاج متابعة</div></div></div>';
+  if(!t.observations){$('#view').innerHTML=h+'<div class="panel"><div class="empty"><b>لا توجد مشاهدات مُصدَّرة لمعلميك بعد</b>تظهر هنا المعدلات والمقارنات تلقائياً عندما تُصدَّر مشاهدات معلمي مجموعتك.</div></div>';return;}
+  var bySubj={};d.observations.forEach(function(x){var o=bySubj[x.subject]||(bySubj[x.subject]={n:0,s:0,c:0});o.n++;if(x.pct!=null){o.s+=x.pct;o.c++;}});
+  var g='<div class="panel sect"><div class="panel-h"><h2>أداء المحاور (معلمو مجموعتي)</h2></div><div class="pad">'+d.domains.map(function(x){var l=lvOf(x.avg);return '<div class="hb"><div class="t"><span>'+esc(x.name)+'</span><b style="color:'+lvVar(l)+'">'+(x.avg==null?'—':x.avg)+'</b></div><div class="sh-bar"><i style="width:'+(x.avg||0)+'%;background:'+lvVar(l)+'"></i></div></div>';}).join('')+'</div></div>';
+  g+='<div class="panel sect"><div class="panel-h"><h2>حسب المادة</h2></div><div class="tbl-wrap"><table class="tbl"><thead><tr><th>المادة</th><th>المشاهدات</th><th>متوسط المجموع</th></tr></thead><tbody>'+Object.keys(bySubj).sort(function(a,b){return a.localeCompare(b,'ar');}).map(function(k){var o=bySubj[k],a=o.c?Math.round(o.s/o.c):null;return '<tr><td><b>'+esc(k)+'</b></td><td class="tn">'+o.n+'</td><td class="tn" style="color:'+lvVar(lvOf(a))+'">'+(a==null?'—':a)+'</td></tr>';}).join('')+'</tbody></table></div></div>';
+  h+='<div class="dgrid">'+g+'</div>';
+  h+='<div class="panel sect" style="margin-bottom:12px"><div class="panel-h"><h2>معلمو مجموعتي</h2></div><div class="tbl-wrap"><table class="tbl"><thead><tr><th>المعلم(ة)</th><th>المواد</th><th>المشاهدات</th><th>متوسط المجموع</th><th>آخر مشاهدة</th></tr></thead><tbody>'+
+   d.teachers.map(function(x){return '<tr><td><b>'+esc(x.name)+'</b></td><td>'+esc((x.subjects||[]).join('، '))+'</td><td class="tn">'+x.observations+'</td><td class="tn" style="color:'+lvVar(lvOf(x.avgPct))+'">'+(x.avgPct==null?'—':x.avgPct)+'</td><td>'+(x.lastDate?fmtDate(x.lastDate):'<span class="tag-miss">لم يُشاهَد</span>')+'</td></tr>';}).join('')+'</tbody></table></div></div>';
+  h+='<div class="panel sect"><div class="panel-h"><h2>المشاهدات المُصدَّرة</h2></div><div class="tbl-wrap"><table class="tbl"><thead><tr><th>التاريخ</th><th>المعلم(ة)</th><th>المادة</th><th>الشعبة</th><th>المنسق(ة)</th><th>المجموع</th><th>الحكم</th></tr></thead><tbody>'+
+   d.observations.slice().sort(function(a,b){return a.date<b.date?1:-1;}).map(function(s){return '<tr class="click" data-open="'+esc(s.id)+'"><td>'+fmtDate(s.date)+'</td><td><b>'+esc(s.teacher)+'</b>'+(s.follow?' <span class="chipv" style="--c:var(--v-ok)">متابعة</span>':'')+'</td><td>'+esc(s.subject)+'</td><td>'+esc(s.section)+'</td><td>'+esc(s.coord)+'</td><td class="tn" style="color:'+lvVar(s.level)+'">'+(s.pct==null?'—':s.pct)+'</td><td>'+esc(s.level)+'</td></tr>';}).join('')+'</tbody></table></div></div>';
+  $('#view').innerHTML=h;
+}
 function hubHead(){
+  if(TEAMVIEW)return '<div class="rep-bar" style="justify-content:space-between;align-items:center"><div style="font:800 20px Cairo,sans-serif;color:var(--brand)">المتابعة التربوية والأكاديمية'+(SUBS&&SUBS.coordName?' — '+esc(SUBS.coordName):'')+'</div><button class="btn xs" id="subsRefresh" type="button">تحديث</button></div>'+
+   '<nav class="tabs hubnav">'+[['results','نتائج الطلاب (موادي)'],['obs','المشاهدات الصفية (معلميّ)']].map(function(x){return '<button type="button" class="tab'+(HUB===x[0]?' on':'')+'" data-hub="'+x[0]+'">'+x[1]+'</button>';}).join('')+'</nav>';
   return '<div class="rep-bar" style="justify-content:space-between;align-items:center"><div style="font:800 20px Cairo,sans-serif;color:var(--brand)">المتابعة الإدارية والأكاديمية</div><button class="btn xs" id="subsRefresh" type="button">تحديث</button></div>'+
    '<nav class="tabs hubnav">'+HUB_TABS.map(function(x){return '<button type="button" class="tab'+(HUB===x[0]?' on':'')+'" data-hub="'+x[0]+'">'+x[1]+'</button>';}).join('')+'</nav>';
 }
-function renderHub(){if(HUB==='results')renderResults();else if(HUB==='teachers')renderTeachersEval();else if(HUB==='forms')renderFormsHub();else if(HUB==='reqs')renderReqs();else if(HUB==='demo')renderDemo();else renderSubs();}
+function renderHub(){if(TEAMVIEW){if(HUB==='obs')renderTeamObs();else renderResults();return;}if(HUB==='results')renderResults();else if(HUB==='teachers')renderTeachersEval();else if(HUB==='forms')renderFormsHub();else if(HUB==='reqs')renderReqs();else if(HUB==='demo')renderDemo();else renderSubs();}
 function gradeOf(c){return parseInt(c,10);}
 function streamOf(c){return String(c||'').charAt(1);}
 function aggBy(rows,keyFn,labelFn){return aggRows(rows,keyFn,labelFn);}
@@ -2174,7 +2204,7 @@ document.addEventListener('click',function(e){
   var dl=t.closest('[data-dl]');if(dl){downloadFile(dl.dataset.dl,dl);return;}
   if(t.closest('#upSubmit')){doUpload();return;}
   if(t.closest('#upCancel')){showTasks(TASKMODE);return;}
-  if(t.closest('#subsRefresh')){if(SUBMODE==='admin')showHub();else showSubs();return;}
+  if(t.closest('#subsRefresh')){if(TEAMVIEW){delete CACHE['teamSubmissions'];delete CACHE['teamObs'];showFollow();}else if(SUBMODE==='admin')showHub();else showSubs();return;}
   var hb=t.closest('[data-hub]');if(hb){HUB=hb.dataset.hub;renderHub();return;}
   var rm=t.closest('[data-rem]');if(rm){remindOne(rm.dataset.rem,rm);return;}
   var ra=t.closest('[data-remall]');if(ra){remindAll(ra.dataset.remall,ra);return;}
@@ -2186,6 +2216,7 @@ document.addEventListener('click',function(e){
   if(op){var oid=op.dataset.open;
     if(CUR==='dash')openReport(oid,'رجوع إلى اللوحة',function(){renderDash();});
     else if(CUR==='my')openReport(oid,'رجوع إلى تقاريري',function(){showMy();});
+    else if(CUR==='follow')openReport(oid,'رجوع إلى المتابعة التربوية والأكاديمية',function(){showFollow();});
     return;}
   var tab=t.closest('.tab[data-step]');if(tab){goStep(+tab.dataset.step);return;}
   if(t.closest('#prev')){goStep(state.step-1);return;}
