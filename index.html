@@ -2058,7 +2058,7 @@ function showUpload(key,mode,batch){
   }
   if(t.needStats&&mode==='add'&&t.sections.length>1)h+='<div class="fld"><label>ملف لكل شعبة (اختياري)</label><div class="tbl-wrap"><table class="stbl"><tbody>'+t.sections.map(function(c){return '<tr><td>'+esc(c)+'</td><td class="sf"><input type="file" data-sfile="'+esc(c)+'" accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.csv,.jpg,.jpeg,.png"></td></tr>';}).join('')+'</tbody></table></div></div>';
   var flab=mode==='add'?'الملفات الجديدة (يمكن اختيار أكثر من ملف)':mode==='edit'?'إضافة ملفات إلى هذا التقييم (اختياري)':(t.needStats?'ملف مشترك لكل الشعب (اختياري إن أرفقت ملف كل شعبة أعلاه)':(sub?'إضافة ملف أو أكثر (تُضاف إلى الملفات السابقة)':'الملف (يمكن اختيار أكثر من ملف)'));
-  h+='<div class="fld"><label for="upFile">'+flab+'</label>'+(sub&&sub.files&&sub.files.length&&!t.needStats?'<div class="task-s" style="margin-bottom:6px">الملفات الحالية ('+sub.files.length+'): '+sub.files.map(function(f){return esc(f.name);}).join('، ')+'</div>':'')+'<div class="filebox"><input type="file" id="upFile" multiple accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.csv,.jpg,.jpeg,.png"><div style="margin-top:8px;color:var(--muted);font-size:12.5px">PDF أو Word أو Excel أو PowerPoint أو صورة، حتى 10 ميغابايت لكل ملف، وحتى 12 ملفاً للمطلوب</div></div></div>';
+  h+='<div class="fld"><label for="upFile">'+flab+'</label>'+(sub&&sub.files&&sub.files.length&&!t.needStats?'<div class="task-s" style="margin-bottom:6px">الملفات الحالية ('+sub.files.length+'): '+sub.files.map(function(f){return esc(f.name);}).join('، ')+'</div>':'')+'<div class="filebox"><input type="file" id="upFile" multiple accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.csv,.jpg,.jpeg,.png"><div style="margin-top:8px;color:var(--muted);font-size:12.5px">PDF أو Word أو Excel أو PowerPoint أو صورة، حتى 10 ميغابايت لكل ملف، و'+(t.needStats?'ويمكنك رفع ملف لكل شعبة':'حتى 12 ملفاً للمطلوب')+'</div></div></div>';
   if(mode!=='add')h+='<div class="fld"><label for="upNotes">'+esc(t.notesLabel||'ملاحظات')+' (اختياري)</label><textarea class="inp" id="upNotes" placeholder="اكتب هنا إن وجد">'+esc(b?b.notes:(sub&&!t.needStats?sub.notes:''))+'</textarea></div>';
   h+='</div><div id="upMsg" class="msg-err" hidden style="margin:0 16px 12px"></div><div class="row-btns"><button class="btn primary" type="button" id="upSubmit">'+(mode==='edit'?'حفظ':'رفع')+'</button><button class="btn" type="button" id="upCancel">إلغاء</button></div></div>';
   $('#view').innerHTML=h;
@@ -2070,7 +2070,8 @@ function doUpload(){
   var files=items.map(function(x){return x.f;});
   if(mode!=='edit'&&!files.length){upErr(t.needStats&&mode==='new'?'أرفق ملف التقييم (مشتركاً أو لكل شعبة).':'اختر ملفاً واحداً على الأقل.');return;}
   var cur=(t.submission&&t.submission.files)?t.submission.files.length:0;
-  if(cur+files.length>12){upErr('الحد الأقصى 12 ملفاً للمطلوب الواحد (لديك '+cur+').');return;}
+  var lim=t.needStats?400:12;
+  if(cur+files.length>lim){upErr('الحد الأقصى '+lim+' ملفاً للمطلوب الواحد (لديك '+cur+').');return;}
   for(var i=0;i<files.length;i++){
     var ext=(files[i].name.split('.').pop()||'').toLowerCase();
     if(['pdf','doc','docx','xls','xlsx','ppt','pptx','csv','jpg','jpeg','png'].indexOf(ext)<0){upErr('نوع الملف غير مسموح: '+files[i].name);return;}
